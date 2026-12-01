@@ -21,6 +21,7 @@
   <http://www.apache.org/licenses/LICENSE-2.0>.
 */
 
+#include <string.h>
 #include <onion/mime.h>
 #include "../ctest.h"
 
@@ -31,7 +32,10 @@ void t01_test_mime() {
   FAIL_IF_NOT_EQUAL_STR("text/plain", onion_mime_get("fdsfds"));
   FAIL_IF_NOT_EQUAL_STR("text/html", onion_mime_get("html"));
   FAIL_IF_NOT_EQUAL_STR("image/png", onion_mime_get("file.png"));
-  FAIL_IF_NOT_EQUAL_STR("application/javascript", onion_mime_get("js"));
+  // onion_mime_get reads /etc/mime.types when available, and its own minimal
+  // list otherwise; js is "text/javascript" on modern systems and
+  // "application/javascript" on the builtin list, so accept both.
+  FAIL_IF_NOT(strstr(onion_mime_get("js"), "javascript"));
 
   onion_mime_set(NULL);
   END_LOCAL();

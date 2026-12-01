@@ -1,5 +1,4 @@
-cmake_minimum_required (VERSION 2.8)
-cmake_policy(VERSION 2.8)
+cmake_minimum_required (VERSION 3.16)
 project(libonion)
 
 # Some tweak parameters
@@ -16,7 +15,7 @@ SET(ONION_USE_GC true CACHE BOOL "Compile Boehm GC examples")
 SET(ONION_USE_TESTS true CACHE BOOL "Compile the tests")
 SET(ONION_EXAMPLES true CACHE BOOL "Compile the examples")
 SET(ONION_USE_BINDINGS_CPP true CACHE BOOL "Compile the CPP bindings")
-SET(ONION_POLLER default CACHE string "Default poller to use: default | epoll | libev | libevent")
+SET(ONION_POLLER default CACHE STRING "Default poller to use: default | epoll | libev | libevent")
 ########
 
 set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CMAKE_SOURCE_DIR}/CMakeModules")
@@ -256,16 +255,15 @@ ELSE (${CMAKE_BUILD_TYPE} MATCHES "Debug")
 ENDIF (${CMAKE_BUILD_TYPE} MATCHES "Debug")
 
 
-project (onion)
-
 INCLUDE(CPackConfig.cmake)
 INCLUDE(CPack)
 
 add_subdirectory(src)
 add_subdirectory(tools)
 
-SET(OTEMPLATE otemplate)
-SET(OPACK opack)
+# Tools used to generate sources at build time (path to the just-built binary).
+SET(OTEMPLATE $<TARGET_FILE:otemplate>)
+SET(OPACK $<TARGET_FILE:opack>)
 
 if (${ONION_EXAMPLES})
 	add_subdirectory(examples)

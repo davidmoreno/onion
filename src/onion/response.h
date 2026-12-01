@@ -105,7 +105,7 @@ extern "C" {
 /// Generates a new response object
   onion_response *onion_response_new(onion_request * req);
 /// Frees the memory consumed by this object. Returns keep_alive status.
-  int onion_response_free(onion_response * res);
+  onion_connection_status onion_response_free(onion_response * res);
 /// Adds a header to the response object
   void onion_response_set_header(onion_response * res, const char *key,
                                  const char *value);
