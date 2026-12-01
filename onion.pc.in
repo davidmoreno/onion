@@ -3,7 +3,7 @@ includedir=@CMAKE_INSTALL_FULL_INCLUDEDIR@
 
 Name: @PROJECT_NAME@
 Description: Awesome C/C++ server http library
-Version: @VERSION@
+Version: @ONION_VERSION@
 Libs: -L${libdir} -lonion
 Cflags: -I${includedir}
 Requires:@REQUIRES_LIBS@

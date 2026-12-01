@@ -8,11 +8,15 @@ add_executable(otemplate otemplate.c parser.c tags.c variables.c list.c function
 							../common/updateassets.c)
 
 if (CMAKE_SYSTEM_NAME  STREQUAL "Linux")
-  target_link_libraries(otemplate dl)
-else (CMAKE_SYSTEM_NAME  STREQUAL "Linux")
-  SET(CMAKE_EXE_LINKER_FLAGS "-Wl,--export-dynamic")
+  target_link_libraries(otemplate ${CMAKE_DL_LIBS})
 endif (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+
+# Templatetag plugins resolve tag_* symbols from the otemplate executable itself.
+set_target_properties(otemplate PROPERTIES ENABLE_EXPORTS TRUE)
 
 install(TARGETS otemplate DESTINATION ${CMAKE_INSTALL_BINDIR})
 
 add_subdirectory(templatetags)
+
+# otemplate loads libi18n.so at runtime from its own templatetags dir.
+add_dependencies(otemplate i18n)
