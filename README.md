@@ -1,6 +1,6 @@
 # Onion http server library
 
-![Travis status](https://travis-ci.org/davidmoreno/onion.svg?branch=master#svg)[Travis status](https://travis-ci.org/davidmoreno/onion)
+![CI](https://github.com/davidmoreno/onion/actions/workflows/ci.yml/badge.svg?branch=master)[CI](https://github.com/davidmoreno/onion/actions/workflows/ci.yml)
 
 ![Coverity status](https://scan.coverity.com/projects/1815/badge.svg#svg)[Coverity status](https://scan.coverity.com/projects/1815)
 

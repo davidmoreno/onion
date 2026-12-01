@@ -1,5 +1,6 @@
 *~
 .*
+!.github/
 # some typical compilation directories
 build
 release
