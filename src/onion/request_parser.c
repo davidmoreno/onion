@@ -715,6 +715,7 @@ static onion_connection_status parse_POST_urlencode(onion_request * req,
 
   req->POST = onion_dict_new();
   onion_request_parse_query_to_dict(req->POST, token->extra);
+  req->free_list = onion_ptr_list_add(req->free_list, token->extra);
   token->extra = NULL;          // At query to dict, it keeps the pointer and free it when POST is freed.
 
   return OCS_REQUEST_READY;
@@ -1041,7 +1042,6 @@ static onion_connection_status prepare_POST(onion_request * req) {
     assert(token->extra == NULL);
     token->extra = onion_low_scalar_malloc(cl + 1);     // Cl + \0
     token->extra_size = cl;
-    req->free_list = onion_ptr_list_add(req->free_list, token->extra);  // Free when the request is freed.
 
     req->parser = parse_POST_urlencode;
     return OCS_NEED_MORE_DATA;
