@@ -54,7 +54,8 @@ typedef ssize_t(lpwriter_sig_t) (onion_request * req, const char *data,
 /// @ingroup websocket
 typedef ssize_t(lpreader_sig_t) (onion_request * req, char *data, size_t len);
 
-static int onion_websocket_read_packet_header(onion_websocket * ws);
+static onion_connection_status onion_websocket_read_packet_header(onion_websocket *
+                                                                  ws);
 
 const static char *websocket_magic_13 = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11";
 const static int websocket_magic_13_length = 36;

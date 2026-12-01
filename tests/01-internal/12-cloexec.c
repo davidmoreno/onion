@@ -34,9 +34,9 @@
 #include <signal.h>
 #include <stdbool.h>
 
-int checkfds();
+int checkfds(int argc, char **argv);
 int handler(const char *me, onion_request * req, onion_response * res);
-void init_onion();
+void init_onion(const char *me);
 
 void t01_get() {
   INIT_LOCAL();
@@ -134,7 +134,7 @@ int handler(const char *me, onion_request * req, onion_response * res) {
  *
  * Should be the ones that argv says, no more no less. Prints result, and returns 0 if ok, other if different.
  */
-int checkfds() {
+int checkfds(int argc, char **argv) {
   ONION_INFO("Hello, Im going to check it all");
 
   int nfd = 0;

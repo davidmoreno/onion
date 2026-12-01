@@ -619,6 +619,18 @@ onion_dict *onion_response_get_headers(onion_response * res) {
  * If the cookie is too long (all data > 4096), it is not added. A warning is
  * emmited and returns false.
  */
+// snprintf returns the wanted length, not the written one, so pos may run past
+// size after a truncation. Keep every append inside the buffer.
+static int append_str(char *data, size_t size, int pos, const char *fmt, ...) {
+  if (pos < 0 || (size_t)pos >= size)
+    return pos;
+  va_list va;
+  va_start(va, fmt);
+  int r = vsnprintf(data + pos, size - pos, fmt, va);
+  va_end(va);
+  return r < 0 ? pos : pos + r;
+}
+
 bool onion_response_add_cookie(onion_response * res, const char *cookiename,
                                const char *cookievalue, time_t validity_t,
                                const char *path, const char *domain,
@@ -627,41 +639,40 @@ bool onion_response_add_cookie(onion_response * res, const char *cookiename,
   int pos;
   pos = snprintf(data, sizeof(data), "%s=%s", cookiename, cookievalue);
   if (validity_t == 0)
-    pos +=
-        snprintf(data + pos, sizeof(data) - pos,
-                 "; expires=Thu, 01 Jan 1970 00:00:00 GMT");
+    pos = append_str(data, sizeof(data), pos,
+                     "; expires=Thu, 01 Jan 1970 00:00:00 GMT");
   else if (validity_t > 0) {
     struct tm *tmp;
     time_t t = time(NULL) + validity_t;
     tmp = localtime(&t);
-    pos +=
-        strftime(data + pos, sizeof(data) - pos,
-                 "; expires=%a, %d %b %Y %H:%M:%S %Z", tmp);
+    if ((size_t)pos < sizeof(data))
+      pos += strftime(data + pos, sizeof(data) - pos,
+                      "; expires=%a, %d %b %Y %H:%M:%S %Z", tmp);
   }
   if (path)
-    pos += snprintf(data + pos, sizeof(data) - pos, "; path=%s", path);
+    pos = append_str(data, sizeof(data), pos, "; path=%s", path);
   if (domain)
-    pos += snprintf(data + pos, sizeof(data) - pos, "; domain=%s", domain);
+    pos = append_str(data, sizeof(data), pos, "; domain=%s", domain);
   if (flags & OC_HTTP_ONLY)
-    pos += snprintf(data + pos, sizeof(data) - pos, "; HttpOnly");
+    pos = append_str(data, sizeof(data), pos, "; HttpOnly");
   if (flags & OC_SECURE)
-    pos += snprintf(data + pos, sizeof(data) - pos, "; Secure");
+    pos = append_str(data, sizeof(data), pos, "; Secure");
 
   switch (flags & (OC_SAMESITE_NONE | OC_SAMESITE_LAX | OC_SAMESITE_STRICT)) {
   case OC_SAMESITE_NONE:
-    pos+=snprintf(data+pos, sizeof(data)-pos, "; SameSite=None");
+    pos = append_str(data, sizeof(data), pos, "; SameSite=None");
     break;
   case OC_SAMESITE_LAX:
-    pos+=snprintf(data+pos, sizeof(data)-pos, "; SameSite=Lax");
+    pos = append_str(data, sizeof(data), pos, "; SameSite=Lax");
     break;
   case OC_SAMESITE_STRICT:
-    pos+=snprintf(data+pos, sizeof(data)-pos, "; SameSite=Strict");
+    pos = append_str(data, sizeof(data), pos, "; SameSite=Strict");
     break;
   default:
     break;
   }
 
-  if (pos >= sizeof(data)) {
+  if ((size_t)pos >= sizeof(data)) {
     ONION_WARNING("Cookie too long to be constructed. Not added to response.");
     return false;
   }

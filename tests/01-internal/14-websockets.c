@@ -46,11 +46,11 @@ void websocket_data_buffer_write(onion_request * req, const char *data,
   if (!ws_data_tmp) {
     ws_data_length = len;
     ws_data_tmp = malloc(ws_data_length);
-    strncpy(ws_data_tmp, data, ws_data_length);
+    memcpy(ws_data_tmp, data, ws_data_length);
   } else {
     char *tmp = malloc(ws_data_length + len);
-    strncpy(tmp, ws_data_tmp, ws_data_length);
-    strncpy(tmp + ws_data_length, data, len);
+    memcpy(tmp, ws_data_tmp, ws_data_length);
+    memcpy(tmp + ws_data_length, data, len);
     ws_data_length += len;
     free(ws_data_tmp);
     ws_data_tmp = tmp;
@@ -66,7 +66,7 @@ int websocket_data_buffer_read(onion_request * req, char *data, size_t len) {
     if (i == len - 1)
       break;
   }
-  strncpy(ws_data_tmp, ws_data_tmp + i + 1, ws_data_length - i);
+  memmove(ws_data_tmp, ws_data_tmp + i + 1, ws_data_length - i);
   ws_data_length -= i + 1;
   return i + 1;
 }
@@ -116,7 +116,7 @@ int websocket_forge_small_packet(char **buffer) {
   buf[4] = 0xA0;
   buf[5] = 0x01;
   // actual data
-  strncpy(&(buf[6]),
+  memcpy(&(buf[6]),
           "Some UTF-8-encoded chars which will be cut at the 117th char so I write some gap-filling text with no meaning until it is enough",
           length - header_length);
 
