@@ -282,6 +282,24 @@ void t09_minimal_payload() {
   END_LOCAL();
 }
 
+// Regression: bytes >= 0x80 must not index past the 128-entry db64 table
+// (global-buffer-overflow read in onion_base64_decode_get_next).
+void t10_codecs_base64_decode_high_bytes() {
+  INIT_LOCAL();
+
+  int l = -1;
+  char *txt = onion_base64_decode("\x80\x80\x80\x80", &l);
+  FAIL_IF_EQUAL(txt, NULL);
+  onion_low_free(txt);
+
+  l = -1;
+  txt = onion_base64_decode("AA\xff\xfe", &l);
+  FAIL_IF_EQUAL(txt, NULL);
+  onion_low_free(txt);
+
+  END_LOCAL();
+}
+
 int main(int argc, char **argv) {
   START();
 
@@ -294,6 +312,7 @@ int main(int argc, char **argv) {
   t07_codecs_html();
   t08_codecs_utf16();
   t09_minimal_payload();
+  t10_codecs_base64_decode_high_bytes();
 
   END();
 }

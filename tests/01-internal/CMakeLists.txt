@@ -133,3 +133,7 @@ add_test(version 21-version)
 add_executable(22-multipart-overflow 22-multipart-overflow.c buffer_listen_point.c)
 target_link_libraries(22-multipart-overflow onion)
 add_test(internal-multipart-overflow 22-multipart-overflow)
+
+add_executable(23-unquote-inplace 23-unquote-inplace.c buffer_listen_point.c)
+target_link_libraries(23-unquote-inplace onion)
+add_test(internal-unquote-inplace 23-unquote-inplace)

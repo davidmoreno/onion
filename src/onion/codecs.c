@@ -73,7 +73,7 @@ static u_int8_t onion_base64_decode_get_next(const char **I){
   }
   // ONION_DEBUG("GET %c", (char)c);
   (*I)++;
-  return db64[c];
+  return c < sizeof(db64) ? db64[c] : 255;
 }
 
 /**
@@ -256,10 +256,16 @@ void onion_unquote_inplace(char *str) {
   char tmp[3] = { 0, 0, 0 };
   while (*r) {
     if (*r == '%') {
-      r++;
-      tmp[0] = *r++;
-      tmp[1] = *r;
-      *w = strtol(tmp, (char **)NULL, 16);
+      if (r[1] && r[2]) {
+        r++;
+        tmp[0] = *r++;
+        tmp[1] = *r;
+        *w = strtol(tmp, (char **)NULL, 16);
+      } else {
+        /* Incomplete %XX at the end of the string: keep the '%' literally
+         * instead of reading the bytes after the terminating NUL. */
+        *w = '%';
+      }
     } else if (*r == '+') {
       *w = ' ';
     } else {
