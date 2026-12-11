@@ -17,9 +17,9 @@ jobs:
     env:
       CC: ${{ matrix.compiler }}
       CXX: ${{ matrix.compiler == 'gcc' && 'g++' || 'clang++' }}
-      # Leak detection is off so unrelated pre-existing leaks do not mask
-      # memory-safety failures (OOB reads/writes) in the ASan leg.
-      ASAN_OPTIONS: detect_leaks=0
+      # The test suite is leak-clean, so let AddressSanitizer and
+      # LeakSanitizer report leaks too.
+      ASAN_OPTIONS: detect_leaks=1
       SANITIZE: ${{ matrix.sanitizer == 'address' && '-fsanitize=address -fno-omit-frame-pointer' || '' }}
     steps:
       - uses: actions/checkout@v4

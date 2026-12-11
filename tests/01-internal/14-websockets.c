@@ -41,20 +41,19 @@ typedef ssize_t(lpreader_sig_t) (onion_request * req, char *data, size_t len);
 typedef ssize_t(lpwriter_sig_t) (onion_request * req, const char *data,
                                  size_t len);
 
-void websocket_data_buffer_write(onion_request * req, const char *data,
-                                 size_t len) {
-  if (!ws_data_tmp) {
-    ws_data_length = len;
-    ws_data_tmp = malloc(ws_data_length);
-    memcpy(ws_data_tmp, data, ws_data_length);
-  } else {
-    char *tmp = malloc(ws_data_length + len);
+ssize_t websocket_data_buffer_write(onion_request * req, const char *data,
+                                   size_t len) {
+  if (!data || len == 0)
+    return (ssize_t) len;
+
+  char *tmp = malloc(ws_data_length + len);
+  if (ws_data_length > 0)
     memcpy(tmp, ws_data_tmp, ws_data_length);
-    memcpy(tmp + ws_data_length, data, len);
-    ws_data_length += len;
-    free(ws_data_tmp);
-    ws_data_tmp = tmp;
-  }
+  memcpy(tmp + ws_data_length, data, len);
+  free(ws_data_tmp);
+  ws_data_tmp = tmp;
+  ws_data_length += len;
+  return (ssize_t) len;
 }
 
 int websocket_data_buffer_read(onion_request * req, char *data, size_t len) {
@@ -220,6 +219,11 @@ void t03_websocket_server_receive_small_packet() {
                         "Some UTF-8-encoded chars which will be cut at the 117th char so I write some gap-filling text with no meaning unti");
 
   onion_websocket_free(ws);
+  onion_response_free(res);
+  free(buffer);
+  free(ws_data_tmp);
+  ws_data_tmp = NULL;
+  ws_data_length = 0;
   onion_request_free(req);
   onion_free(o);
   END_LOCAL();
@@ -250,6 +254,11 @@ void t04_websocket_server_close_handshake() {
   FAIL_IF_NOT(buffer2[3] == 0xE8);
 
   onion_websocket_free(ws);
+  onion_response_free(res);
+  free(buffer);
+  free(ws_data_tmp);
+  ws_data_tmp = NULL;
+  ws_data_length = 0;
   onion_request_free(req);
   onion_free(o);
   END_LOCAL();
