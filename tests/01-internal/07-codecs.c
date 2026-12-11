@@ -78,9 +78,11 @@ void t01_codecs_base64_decode() {
     res = onion_base64_decode("MTIzNA==", &len);
     FAIL_IF_NOT_EQUAL_STR(res, "1234");
     FAIL_IF_NOT_EQUAL_INT(len, 4);
+    free(res);
     res = onion_base64_decode("MTIzNDU=", &len);
     FAIL_IF_NOT_EQUAL_STR(res, "12345");
     FAIL_IF_NOT_EQUAL_INT(len, 5);
+    free(res);
     res = onion_base64_decode("11111", &len);
     FAIL_IF_NOT_EQUAL(res, NULL);
   }

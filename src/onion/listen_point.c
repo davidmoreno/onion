@@ -230,6 +230,7 @@ int onion_listen_point_listen(onion_listen_point * op) {
   }
   if (rp == NULL) {
     ONION_ERROR("Could not find any suitable address to bind to.");
+    freeaddrinfo(result);
     return errno;
   }
 #ifdef __DEBUG__
