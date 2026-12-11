@@ -212,7 +212,8 @@ int token_read_LINE(onion_token * token, onion_buffer * data) {
 
     c = data->data[data->pos++];
   }
-  if (token->str[token->pos - 1] == '\r')
+  /* token->pos is 0 for an empty line; don't index str[-1]. */
+  if (token->pos > 0 && token->str[token->pos - 1] == '\r')
     token->str[token->pos - 1] = '\0';
   else
     token->str[token->pos] = '\0';

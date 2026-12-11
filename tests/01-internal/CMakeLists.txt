@@ -137,3 +137,7 @@ add_test(internal-multipart-overflow 22-multipart-overflow)
 add_executable(23-unquote-inplace 23-unquote-inplace.c buffer_listen_point.c)
 target_link_libraries(23-unquote-inplace onion)
 add_test(internal-unquote-inplace 23-unquote-inplace)
+
+add_executable(24-token-read-line 24-token-read-line.c buffer_listen_point.c)
+target_link_libraries(24-token-read-line onion)
+add_test(internal-token-read-line 24-token-read-line)
