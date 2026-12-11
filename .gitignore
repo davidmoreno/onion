@@ -3,6 +3,7 @@
 !.github/
 # some typical compilation directories
 build
+build*
 release
 debug
 obj-*
