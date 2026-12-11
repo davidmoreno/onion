@@ -506,17 +506,29 @@ static onion_connection_status parse_POST_multipart_data(onion_request * req,
       if (multipart->pos == multipart->size) {
         multipart->pos = 0;
         data->pos++;            // Not sure why this is needed. FIXME.
+        /* The CR/LF preceding a boundary belongs to the delimiter, not to the
+         * body. Drop it from the stored value, and keep the space accounting
+         * consistent: when an LF is dropped it is reused for the terminating
+         * NUL, otherwise one extra byte is required for that NUL. */
+        size_t extra = 1;
         if (token->pos > 0 && *(d - 1) == '\n') {
           token->pos--;
           d--;
+          extra = 0;
         }
         if (token->pos > 0 && *(d - 1) == '\r')
           d--;
+
+        if (multipart->post_total_size < extra) {
+          ONION_ERROR("No space left for this post.");
+          return OCS_INTERNAL_ERROR;
+        }
 
         *d = '\0';
         ONION_DEBUG0("Adding POST data '%s'", multipart->name);
         onion_dict_add(req->POST, multipart->name, multipart->data, 0);
         multipart->data = multipart->data + token->pos + 1;
+        multipart->post_total_size -= extra;
         token->pos = 0;
         req->parser = parse_POST_multipart_next;
         return OCS_NEED_MORE_DATA;
@@ -566,40 +578,36 @@ static onion_connection_status parse_POST_multipart_content_type(onion_request *
   //ONION_DEBUG("Got content type %s",token->str);
 
   onion_multipart_buffer *multipart = (onion_multipart_buffer *) token->extra;
-  const char *name;
-  name = strstr(token->str, "filename=");
-  if (name) {
-    int l = strlen(token->str) - 9;
-    if (l > multipart->post_total_size) {
-      ONION_ERROR("Post buffer exhausted. content-Length wrong passed.");
+  const char *key = strstr(token->str, "filename=");
+  int is_filename = (key != NULL);
+  if (!key)
+    key = strstr(token->str, "name=");
+  if (key) {
+    const char *value = key + (is_filename ? 9 : 5);
+    size_t l = strlen(value);
+    /* Optional quoted-string: drop the surrounding double quotes. */
+    if (l >= 2 && value[0] == '"' && value[l - 1] == '"') {
+      value++;
+      l -= 2;
+    }
+    /* The value and its terminating NUL are stored in the shared multipart
+     * data region. post_total_size is the number of bytes still available
+     * there; account for every copy so a client cannot walk the cursor past
+     * the allocation by sending many part names. */
+    if (l + 1 > multipart->post_total_size) {
+      ONION_ERROR("Post buffer exhausted. Content-Length had wrong size.");
       return OCS_INTERNAL_ERROR;
     }
-    multipart->filename = multipart->data;
-    memcpy(multipart->filename, name + 9, l);
-    multipart->filename[l] = 0;
-    multipart->data = multipart->data + l + 1;
-    if (*multipart->filename == '"' && multipart->filename[l - 2] == '"') {
-      multipart->filename[l - 2] = '\0';
-      multipart->filename++;
-    }
-    ONION_DEBUG0("Set filename '%s'", multipart->filename);
-  } else {
-    name = strstr(token->str, "name=");
-    if (name) {
-      int l = strlen(token->str) - 5;
-      if (l > multipart->post_total_size) {
-        ONION_ERROR("Post buffer exhausted. Content-Length had wrong size.");
-        return OCS_INTERNAL_ERROR;
-      }
-      multipart->name = multipart->data;
-      memcpy(multipart->name, name + 5, l);
-      multipart->name[l] = 0;
-      if (*multipart->name == '"' && multipart->name[l - 2] == '"') {
-        l -= 2;
-        multipart->name[l] = '\0';
-        multipart->name++;
-      }
-      multipart->data = multipart->name + l + 1;
+    char *dest = multipart->data;
+    memcpy(dest, value, l);
+    dest[l] = '\0';
+    multipart->post_total_size -= l + 1;
+    multipart->data = dest + l + 1;
+    if (is_filename) {
+      multipart->filename = dest;
+      ONION_DEBUG0("Set filename '%s'", multipart->filename);
+    } else {
+      multipart->name = dest;
       ONION_DEBUG0("Set field name '%s'", multipart->name);
     }
   }
@@ -1058,6 +1066,13 @@ static onion_connection_status prepare_POST(onion_request * req) {
     cl = req->connection.listen_point->server->max_post_size;
 
   int mp_token_size = strlen(mp_token);
+  /* The multipart data region actually holds only cl - 3 bytes (the boundary
+   * string and its trailing NUL consume the rest). Reject lengths too small
+   * for that metadata instead of underflowing cl - 3 into a huge budget. */
+  if (cl < 3) {
+    ONION_ERROR("Content-Length too small for a multipart request (%zu)", cl);
+    return OCS_INTERNAL_ERROR;
+  }
   token->extra_size = cl;       // Max size of the multipart->data
   onion_multipart_buffer *multipart =
       onion_low_malloc(token->extra_size + sizeof(onion_multipart_buffer) +
@@ -1068,7 +1083,7 @@ static onion_connection_status prepare_POST(onion_request * req) {
   multipart->boundary = (char *)multipart + sizeof(onion_multipart_buffer) + 1;
   multipart->size = mp_token_size + 4;
   multipart->pos = 2;           // First boundary already have [\r]\n readen
-  multipart->post_total_size = cl;
+  multipart->post_total_size = cl - 3;
   multipart->file_total_size = 0;
   multipart->boundary[0] = '\r';
   multipart->boundary[1] = '\n';

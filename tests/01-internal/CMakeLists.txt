@@ -129,3 +129,7 @@ endif(SQLITE3_ENABLED)
 add_executable(21-version 21-version.c)
 target_link_libraries(21-version onion)
 add_test(version 21-version)
+
+add_executable(22-multipart-overflow 22-multipart-overflow.c buffer_listen_point.c)
+target_link_libraries(22-multipart-overflow onion)
+add_test(internal-multipart-overflow 22-multipart-overflow)
