@@ -58,17 +58,16 @@ void websocket_data_buffer_write(onion_request * req, const char *data,
 }
 
 int websocket_data_buffer_read(onion_request * req, char *data, size_t len) {
-  if (!ws_data_tmp || !ws_data_length || !data)
+  if (!ws_data_tmp || ws_data_length <= 0 || !data || len == 0)
     return 0;
-  int i;
-  for (i = 0; i < ws_data_length; i++) {
-    data[i] = ws_data_tmp[i];
-    if (i == len - 1)
-      break;
-  }
-  memmove(ws_data_tmp, ws_data_tmp + i + 1, ws_data_length - i);
-  ws_data_length -= i + 1;
-  return i + 1;
+  size_t available = (size_t) ws_data_length;
+  size_t n = available < len ? available : len;
+  memcpy(data, ws_data_tmp, n);
+  available -= n;
+  if (available)
+    memmove(ws_data_tmp, ws_data_tmp + n, available);
+  ws_data_length = (int)available;
+  return (int)n;
 }
 
 onion_connection_status ws_callback(void *privadata, onion_websocket * ws,
