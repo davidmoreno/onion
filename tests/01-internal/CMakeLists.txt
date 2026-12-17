@@ -153,3 +153,7 @@ add_test(internal-multipart-boundary-restore 26-multipart-boundary-restore)
 add_executable(27-exportlocal-prefix-confusion 27-exportlocal-prefix-confusion.c buffer_listen_point.c)
 add_test(internal-exportlocal-prefix-confusion 27-exportlocal-prefix-confusion)
 target_link_libraries(27-exportlocal-prefix-confusion onion)
+
+add_executable(28-etag-range-overflow 28-etag-range-overflow.c buffer_listen_point.c)
+add_test(internal-etag-range-overflow 28-etag-range-overflow)
+target_link_libraries(28-etag-range-overflow onion)
