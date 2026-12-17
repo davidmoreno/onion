@@ -14,10 +14,16 @@ requests or writing code which can be incorporated into onion.
 
 ## How to report a bug
 
-If the bug has security implications, please consider 90 [days responsible
-disclosure](https://en.wikipedia.org/wiki/Responsible_disclosure)
+If the bug has security implications, please do not open a public issue.
+Submit it privately through GitHub's private vulnerability reporting at
+https://github.com/davidmoreno/onion/security/advisories/new (see
+[SECURITY.md](SECURITY.md) for the full security policy). Please give the
+maintainer a reasonable opportunity to investigate and fix the issue before
+public disclosure; once fixed, the fix is published as a normal commit on
+`master`, usually together with a regression test.
 
-Any security issues should be submitted directly to dmoreno@coralbits.com.
+If you cannot use GitHub private vulnerability reporting, contact the
+maintainer directly at dmoreno@coralbits.com.
 
 For other bugs open an Issue at the [Issue
 tracker](https://github.com/davidmoreno/onion/issues). Remember to always

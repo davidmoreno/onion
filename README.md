@@ -43,6 +43,16 @@ to ask your questions and comment on your success using onion.
 
 There is also a blog to keep everybody informed about news on onion at http://blog.coralbits.com/.
 
+## Security
+
+Please do not report security vulnerabilities through public GitHub issues or
+pull requests. Use GitHub's private vulnerability reporting:
+
+https://github.com/davidmoreno/onion/security/advisories/new
+
+See [SECURITY.md](SECURITY.md) for the full security policy, supported
+branch, and what to include in a report.
+
 ## Download
 
 There are third party packages available:
