@@ -535,7 +535,7 @@ static onion_connection_status parse_POST_multipart_data(onion_request * req,
           return OCS_INTERNAL_ERROR;
         }
         multipart->post_total_size -= multipart->pos;
-        memcpy(d, p, multipart->pos);
+        memcpy(d, multipart->boundary, multipart->pos);    /* the bytes that matched */
         d += multipart->pos;
         token->pos += multipart->pos;
         multipart->pos = 0;
