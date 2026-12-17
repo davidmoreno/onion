@@ -141,3 +141,7 @@ add_test(internal-unquote-inplace 23-unquote-inplace)
 add_executable(24-token-read-line 24-token-read-line.c buffer_listen_point.c)
 target_link_libraries(24-token-read-line onion)
 add_test(internal-token-read-line 24-token-read-line)
+
+add_executable(25-header-nul-hang 25-header-nul-hang.c buffer_listen_point.c)
+target_link_libraries(25-header-nul-hang onion)
+add_test(internal-header-nul-hang 25-header-nul-hang)

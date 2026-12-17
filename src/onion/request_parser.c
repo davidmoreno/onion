@@ -305,12 +305,6 @@ int token_read_NEW_LINE(onion_token * token, onion_buffer * data) {
   return res;
 }
 
-static char token_peek_next_char(onion_buffer * data) {
-  if (data->pos >= data->size)
-    return '\0';                // If not enought data, go to safe side.
-  return data->data[data->pos];
-}
-
 static onion_connection_status parse_POST_multipart_next(onion_request * req,
                                                          onion_buffer * data);
 
@@ -756,11 +750,15 @@ parse_headers_VALUE_skip_leading_whitespace(onion_request * req,
 static onion_connection_status
 parse_headers_VALUE_multiline_if_space(onion_request * req,
                                        onion_buffer * data) {
-  char peek = token_peek_next_char(data);
-  ONION_DEBUG0("Multiline if space, peek %d", peek);
-  if (peek == 0) {
+  if (data->pos >= data->size) {        /* no more data yet: wait for it */
     req->parser = parse_headers_VALUE_multiline_if_space;
     return OCS_NEED_MORE_DATA;
+  }
+  char peek = data->data[data->pos];
+  ONION_DEBUG0("Multiline if space, peek %d", peek);
+  if (peek == 0) {              /* NUL is never valid here */
+    ONION_ERROR("NUL byte in request headers");
+    return OCS_INTERNAL_ERROR;
   }
   if (peek == ' ' || peek == '\t') {
     req->parser = parse_headers_VALUE_skip_leading_whitespace;
