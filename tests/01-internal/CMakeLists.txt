@@ -149,3 +149,7 @@ add_test(internal-header-nul-hang 25-header-nul-hang)
 add_executable(26-multipart-boundary-restore 26-multipart-boundary-restore.c buffer_listen_point.c)
 target_link_libraries(26-multipart-boundary-restore onion)
 add_test(internal-multipart-boundary-restore 26-multipart-boundary-restore)
+
+add_executable(27-exportlocal-prefix-confusion 27-exportlocal-prefix-confusion.c buffer_listen_point.c)
+add_test(internal-exportlocal-prefix-confusion 27-exportlocal-prefix-confusion)
+target_link_libraries(27-exportlocal-prefix-confusion onion)

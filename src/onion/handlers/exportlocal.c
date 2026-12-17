@@ -89,7 +89,9 @@ int onion_handler_export_local_handler(onion_handler_export_local_data * d,
   }
 
   const char *ret = realpath(tmp, realp);
-  if (!ret || strncmp(realp, d->localpath, strlen(d->localpath)) != 0) {        // out of secured dir.
+  size_t baselen = strlen(d->localpath);
+  if (!ret || strncmp(realp, d->localpath, baselen) != 0 ||     // out of secured dir.
+      (baselen > 1 && realp[baselen] != '\0' && realp[baselen] != '/')) {      // sibling with same prefix
     ONION_WARNING
         ("Trying to escape from secured dir (secured dir %s, trying %s).",
          d->localpath, realp);
