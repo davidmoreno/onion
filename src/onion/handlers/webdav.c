@@ -737,10 +737,14 @@ int onion_webdav_default_check_permissions(const char *exported_path,
     ONION_ERROR("Could not resolve real path for %s or %s", exported_path,
                 filename);
   }
-  if ((ret == 0) && strncmp(base, file, strlen(base)) != 0) {
-    ret = 1;
-    ONION_ERROR("Base %s is not for file %s (%p)", base, file,
-                strncmp(base, file, strlen(base)));
+  if (ret == 0) {
+    size_t baselen = strlen(base);
+    int cmp = strncmp(base, file, baselen);
+    if (cmp != 0 ||
+        (baselen > 1 && file[baselen] != '\0' && file[baselen] != '/')) {
+      ret = 1;
+      ONION_ERROR("Base %s is not for file %s (%d)", base, file, cmp);
+    }
   }
 
   if (base)
