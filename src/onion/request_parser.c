@@ -1065,17 +1065,18 @@ static onion_connection_status prepare_POST(onion_request * req) {
     cl = req->connection.listen_point->server->max_post_size;
 
   int mp_token_size = strlen(mp_token);
-  /* The multipart data region actually holds only cl - 3 bytes (the boundary
-   * string and its trailing NUL consume the rest). Reject lengths too small
-   * for that metadata instead of underflowing cl - 3 into a huge budget. */
+  /* The multipart data region holds cl - 3 bytes. Reject lengths too small
+   * for that instead of underflowing cl - 3 into a huge budget. */
   if (cl < 3) {
     ONION_ERROR("Content-Length too small for a multipart request (%zu)", cl);
     return OCS_INTERNAL_ERROR;
   }
   token->extra_size = cl;       // Max size of the multipart->data
+  /* Full layout: one offset byte, "\r\n--" + token + NUL, then the data
+   * region of cl - 3 bytes. */
   onion_multipart_buffer *multipart =
       onion_low_malloc(token->extra_size + sizeof(onion_multipart_buffer) +
-                       mp_token_size + 2);
+                       mp_token_size + 3);
   assert(token->extra == NULL);
   token->extra = (char *)multipart;
 
@@ -1089,8 +1090,7 @@ static onion_connection_status prepare_POST(onion_request * req) {
   multipart->boundary[2] = '-';
   multipart->boundary[3] = '-';
   strcpy(&multipart->boundary[4], mp_token);
-  multipart->data =
-      (char *)multipart + sizeof(onion_multipart_buffer) + multipart->size + 1;
+  multipart->data = multipart->boundary + multipart->size + 1;
 
   //ONION_DEBUG("Multipart POST boundary '%s'",multipart->boundary);
 

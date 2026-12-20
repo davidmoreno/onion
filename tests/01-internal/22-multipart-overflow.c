@@ -218,10 +218,48 @@ void t01_multipart_name_heap_overflow() {
   END_LOCAL();
 }
 
+/*
+ * A minimal Content-Length (3) still has to fit the boundary string and its
+ * terminating NUL. Before the fix prepare_POST() allocated one byte short of
+ * the layout it builds, so the boundary strcpy() NUL landed past the chunk.
+ */
+void t02_multipart_small_content_length_boundary_nul() {
+  INIT_LOCAL();
+
+  handler_called = 0;
+  const char *header =
+      "POST / HTTP/1.1\r\n"
+      "Content-Type: multipart/form-data; boundary=abc\r\n"
+      "Content-Length: 3\r\n\r\n";
+
+  onion *server = onion_new(0);
+  onion_listen_point *lp = onion_buffer_listen_point_new();
+  onion_add_listen_point(server, NULL, NULL, lp);
+  onion_set_root_handler(server,
+                         onion_handler_new(overflow_handler, NULL, NULL));
+
+  onion_request *req = onion_request_new(lp);
+  int ret = onion_request_write(req, header, strlen(header));
+  FAIL_IF_EQUAL_INT(ret, OCS_REQUEST_READY);
+
+  const char *body = "--a";
+  ret = onion_request_write(req, body, strlen(body));
+  INFO("onion_request_write() returned %d, handler_called=%d", ret,
+       handler_called);
+  FAIL_IF_EQUAL_INT(ret, OCS_REQUEST_READY);
+  FAIL_IF_EQUAL_INT(handler_called, 1);
+
+  onion_request_free(req);
+  onion_free(server);
+
+  END_LOCAL();
+}
+
 int main(int argc, char **argv) {
   START();
 
   t01_multipart_name_heap_overflow();
+  t02_multipart_small_content_length_boundary_nul();
 
   END();
 }
