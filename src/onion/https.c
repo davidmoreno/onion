@@ -27,6 +27,8 @@
 #include <stdlib.h>
 #include <stdarg.h>
 #include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
 
 #include "low.h"
 #include "https.h"
@@ -63,8 +65,23 @@ struct onion_https_t {
 
 typedef struct onion_https_t onion_https;
 
+/**
+ * @short Per-connection HTTPS state
+ * @memberof onion_https_t
+ * @ingroup https
+ *
+ * The TLS handshake is not done at accept time: it is driven by
+ * onion_https_read_ready from the poller, so a client that connects and
+ * sends nothing cannot hold a worker thread.
+ */
+typedef struct onion_https_session_t {
+  gnutls_session_t session;
+  bool handshake_done;
+} onion_https_session;
+
 int onion_http_read_ready(onion_request * req);
 static int onion_https_request_init(onion_request * req);
+static int onion_https_read_ready(onion_request * req);
 static ssize_t onion_https_read(onion_request * req, char *data, size_t len);
 ssize_t onion_https_write(onion_request * req, const char *data, size_t len);
 static void onion_https_close(onion_request * req);
@@ -93,7 +110,7 @@ onion_listen_point *onion_https_new() {
   op->read = onion_https_read;
   op->write = onion_https_write;
   op->close = onion_https_close;
-  op->read_ready = onion_http_read_ready;
+  op->read_ready = onion_https_read_ready;
   op->secure = true;
 
   op->user_data = onion_low_calloc(1, sizeof(onion_https));
@@ -202,37 +219,112 @@ static void onion_https_free_user_data(onion_listen_point * op) {
  * @returns <0 in case of error.
  */
 static int onion_https_request_init(onion_request * req) {
-  onion_listen_point_request_init_from_socket(req);
+  if (onion_listen_point_request_init_from_socket(req) < 0)
+    return -1;
   onion_https *https = (onion_https *) req->connection.listen_point->user_data;
 
   ONION_DEBUG("Accept new request, fd %d", req->connection.fd);
 
-  gnutls_session_t session;
-
-  gnutls_init(&session, GNUTLS_SERVER);
-  gnutls_priority_set(session, https->priority_cache);
-  gnutls_credentials_set(session, GNUTLS_CRD_CERTIFICATE, https->x509_cred);
-  /* Set maximum compatibility mode. This is only suggested on public webservers
-   * that need to trade security for compatibility
-   */
-  gnutls_session_enable_compatibility_mode(session);
-
-  gnutls_transport_set_ptr(session,
-                           (gnutls_transport_ptr_t) (long)req->connection.fd);
-  int ret;
-  do {
-    ret = gnutls_handshake(session);
-  } while (ret < 0 && gnutls_error_is_fatal(ret) == 0);
-  if (ret < 0) {                // could not handshake. assume an error.
-    ONION_ERROR("Handshake has failed (%s)", gnutls_strerror(ret));
-    gnutls_bye(session, GNUTLS_SHUT_WR);
-    gnutls_deinit(session);
+  onion_https_session *state =
+      onion_low_calloc(1, sizeof(onion_https_session));
+  if (!state) {
     onion_listen_point_request_close_socket(req);
     return -1;
   }
 
-  req->connection.user_data = (void *)session;
+  int e = gnutls_init(&state->session, GNUTLS_SERVER);
+  if (e < 0) {
+    ONION_ERROR("Error initializing TLS session: %s", gnutls_strerror(e));
+    onion_low_free(state);
+    onion_listen_point_request_close_socket(req);
+    return -1;
+  }
+  gnutls_priority_set(state->session, https->priority_cache);
+  gnutls_credentials_set(state->session, GNUTLS_CRD_CERTIFICATE,
+                         https->x509_cred);
+  /* Set maximum compatibility mode. This is only suggested on public webservers
+   * that need to trade security for compatibility
+   */
+  gnutls_session_enable_compatibility_mode(state->session);
+
+  gnutls_transport_set_ptr(state->session,
+                           (gnutls_transport_ptr_t) (long)req->connection.fd);
+
+  /* The handshake is driven by onion_https_read_ready from the poller, so
+   * the socket must not block while it is in progress. It is set back to
+   * blocking once the handshake finishes. */
+  int flags = fcntl(req->connection.fd, F_GETFL);
+  if (flags < 0
+      || fcntl(req->connection.fd, F_SETFL, flags | O_NONBLOCK) < 0) {
+    ONION_ERROR("Could not set socket non-blocking: %s", strerror(errno));
+    gnutls_deinit(state->session);
+    onion_low_free(state);
+    onion_listen_point_request_close_socket(req);
+    return -1;
+  }
+
+  req->connection.user_data = state;
   return 0;
+}
+
+/**
+ * @short Drive the TLS handshake until it completes or needs more data
+ * @memberof onion_https_t
+ * @ingroup https
+ *
+ * Called from the poller when the connection has data ready. Once the
+ * handshake is done it behaves exactly like onion_http_read_ready.
+ *
+ * In poller modes the callback returns OCS_PROCESSED while waiting for more
+ * handshake data; the poller slot timeout closes stalled connections. In
+ * O_ONE/O_ONE_LOOP modes there is no poller loop, so we wait here with a
+ * poll() bounded by the server timeout instead of busy-looping.
+ */
+static int onion_https_read_ready(onion_request * req) {
+  onion_https_session *state = (onion_https_session *) req->connection.user_data;
+  if (!state || !state->session)
+    return OCS_CLOSE_CONNECTION;
+
+  if (!state->handshake_done) {
+    int ret;
+    for (;;) {
+      ret = gnutls_handshake(state->session);
+      if (ret == 0)
+        break;
+      if (ret == GNUTLS_E_AGAIN || ret == GNUTLS_E_INTERRUPTED) {
+        if (req->connection.listen_point->server->flags & O_ONE) {
+          int timeout = req->connection.listen_point->server->timeout;
+          struct pollfd pfd;
+          pfd.fd = req->connection.fd;
+          pfd.events = POLLIN;
+          pfd.revents = 0;
+          int pr;
+          do {
+            pr = poll(&pfd, 1, timeout);
+          } while (pr < 0 && errno == EINTR);
+          if (pr <= 0) {
+            ONION_ERROR("Handshake has failed (timeout)");
+            return OCS_CLOSE_CONNECTION;
+          }
+          continue;
+        }
+        return OCS_PROCESSED;
+      }
+      ONION_ERROR("Handshake has failed (%s)", gnutls_strerror(ret));
+      return OCS_CLOSE_CONNECTION;
+    }
+
+    state->handshake_done = true;
+    int flags = fcntl(req->connection.fd, F_GETFL);
+    if (flags >= 0)
+      fcntl(req->connection.fd, F_SETFL, flags & ~O_NONBLOCK);
+
+    if (gnutls_record_check_pending(state->session) > 0)
+      return onion_http_read_ready(req);
+    return OCS_PROCESSED;
+  }
+
+  return onion_http_read_ready(req);
 }
 
 /**
@@ -246,7 +338,10 @@ static int onion_https_request_init(onion_request * req) {
  * @returns Actual read data. 0 means EOF.
  */
 static ssize_t onion_https_read(onion_request * req, char *data, size_t len) {
-  gnutls_session_t session = (gnutls_session_t) req->connection.user_data;
+  onion_https_session *state = (onion_https_session *) req->connection.user_data;
+  gnutls_session_t session = state ? state->session : NULL;
+  if (!session)
+    return -1;
   ssize_t ret = gnutls_record_recv(session, data, len);
   ONION_DEBUG("Read! (%p), %d bytes", session, ret);
   if (ret < 0) {
@@ -266,8 +361,11 @@ static ssize_t onion_https_read(onion_request * req, char *data, size_t len) {
  * @returns Actual ammount of data written.
  */
 ssize_t onion_https_write(onion_request * req, const char *data, size_t len) {
-  gnutls_session_t session = (gnutls_session_t) req->connection.user_data;
+  onion_https_session *state = (onion_https_session *) req->connection.user_data;
+  gnutls_session_t session = state ? state->session : NULL;
   ONION_DEBUG("Write! (%p)", session);
+  if (!session)
+    return -1;
   return gnutls_record_send(session, data, len);
 }
 
@@ -282,12 +380,17 @@ ssize_t onion_https_write(onion_request * req, const char *data, size_t len) {
  */
 static void onion_https_close(onion_request * req) {
   ONION_DEBUG("Close HTTPS connection");
-  gnutls_session_t session = (gnutls_session_t) req->connection.user_data;
-  if (session) {
-    ONION_DEBUG("Free session %p", session);
-    gnutls_bye(session, GNUTLS_SHUT_WR);
-    gnutls_deinit(session);
-
+  onion_https_session *state =
+      (onion_https_session *) req->connection.user_data;
+  if (state) {
+    if (state->session) {
+      ONION_DEBUG("Free session %p", state->session);
+      if (state->handshake_done)
+        gnutls_bye(state->session, GNUTLS_SHUT_WR);
+      gnutls_deinit(state->session);
+    }
+    onion_low_free(state);
+    req->connection.user_data = NULL;
   }
   onion_listen_point_request_close_socket(req);
 }
