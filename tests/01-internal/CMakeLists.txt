@@ -163,3 +163,9 @@ add_executable(29-webdav-prefix-confusion 29-webdav-prefix-confusion.c buffer_li
 target_link_libraries(29-webdav-prefix-confusion onion)
 add_test(internal-webdav-prefix-confusion 29-webdav-prefix-confusion)
 endif(XML2_ENABLED)
+
+if (GNUTLS_ENABLED AND PTHREADS AND CERTTOOL)
+add_executable(35-https-async-handshake 35-https-async-handshake.c mycert.pem)
+target_link_libraries(35-https-async-handshake onion ${GNUTLS_LIBRARIES})
+add_test(internal-https-async-handshake 35-https-async-handshake)
+endif(GNUTLS_ENABLED AND PTHREADS AND CERTTOOL)

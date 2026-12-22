@@ -245,9 +245,16 @@ static int onion_poller_timer(void *p_);
 
 static void onion_poller_timer_check(onion_poller * p, time_t timelimit) {
   // If maybe timeout limit (p->current_timeout_limit is used atomically)
-  if (timelimit < p->current_timeout_limit) {
-    // Recalculate with proper mutexes.
-    onion_poller_timer(p);
+  time_t cur = p->current_timeout_limit;
+  while (cur > timelimit) {
+    time_t prev =
+        __sync_val_compare_and_swap(&p->current_timeout_limit, cur, timelimit);
+    if (prev == cur) {
+      // Recalculate with proper mutexes.
+      onion_poller_timer(p);
+      return;
+    }
+    cur = prev;
   }
 }
 
@@ -281,24 +288,37 @@ static int onion_poller_timer(void *p_) {
       }
     }
     pthread_mutex_unlock(&p->mutex);
-  }
-  // Atomic store.
-  // Try until set if <= next_timeout.
-  time_t origval;
-  time_t oldval;
-  do {                          // Spin until change is acceptable.
-    origval = p->current_timeout_limit;
-    oldval =
-        __sync_val_compare_and_swap(&p->current_timeout_limit, origval,
-                                    next_timeout);
-  } while (                     // Repeat if
-            origval != oldval   // different, so not changed because somebody else changed the value
-            && oldval > next_timeout    // and current timer is for later than my timeout
-      );                        // Ths is when another thread changed if for a later timeout, so I must insist on mine
 
+    // Store the new limit, but keep any earlier limit registered
+    // concurrently by onion_poller_timer_check().
+    time_t oldval = p->current_timeout_limit;
+    for (;;) {
+      time_t wanted = next_timeout;
+      if (oldval > ctime && oldval < wanted)
+        wanted = oldval;
+      time_t prev =
+          __sync_val_compare_and_swap(&p->current_timeout_limit, oldval,
+                                      wanted);
+      if (prev == oldval) {
+        next_timeout = wanted;
+        break;
+      }
+      oldval = prev;
+    }
+  } else {
+    // No scan this second, but still honour an earlier timeout registered
+    // after the last scan.
+    time_t cur = p->current_timeout_limit;
+    if (cur > ctime && cur < next_timeout)
+      next_timeout = cur;
+  }
+
+  long long wait = (long long)next_timeout - ctime;
+  if (wait < 0)
+    wait = 0;
   //ONION_DEBUG("Next timeout in %d seconds", p->current_timeout_limit - ctime);
   // rearm
-  struct itimerspec next = { {0, 0}, {next_timeout - ctime, 0} };
+  struct itimerspec next = { {0, 0}, {(time_t) wait, 0} };
   timerfd_settime(p->timerfd, 0, &next, NULL);
 
   return 1;
